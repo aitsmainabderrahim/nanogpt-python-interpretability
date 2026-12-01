@@ -23,17 +23,17 @@ pip install -r requirements.txt
    ```bash
    python -m src.data_prep --config configs/base_config.yaml
    ```
-2. **Entraîner le modèle** (reprise automatique sur le dernier checkpoint) :
+2. **Entraîner le modèle** (reprise automatique sur le dernier checkpoint, config optimale ~2.1M params) :
    ```bash
-   python -m src.train --config configs/base_config.yaml
+   python -m src.train --config configs/optimal_config.yaml
    ```
 3. **Évaluer (Perplexité vs Bigramme sur `test.bin`)** :
    ```bash
-   python -m src.evaluate --config configs/base_config.yaml
+   python -m src.evaluate --config configs/optimal_config.yaml
    ```
-4. **Analyser les erreurs syntaxiques générées** :
+4. **Analyser les erreurs syntaxiques & Benchmark 100 amorces** :
    ```bash
-   python -m src.error_analysis --config configs/base_config.yaml
+   python -m src.error_analysis --config configs/optimal_config.yaml --benchmark
    ```
 5. **Générer du code Python** :
    ```bash

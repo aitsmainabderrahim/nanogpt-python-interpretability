@@ -2,7 +2,8 @@
 Tests unitaires pour le CharTokenizer.
 """
 
-from src.data_prep import split_files_80_10_10
+from src.augmentation import augment_python_code
+from src.data_prep import clean_python_text, split_files_80_10_10
 from src.error_analysis import classify_code_errors
 from src.tokenizer import CharTokenizer
 
@@ -52,3 +53,18 @@ def test_error_analysis_classification():
     assert res_bad["ast_valid"] is False
     assert res_bad["unclosed_brackets"] is True
     assert any("deff->def" in kw for kw in res_bad["corrupted_keywords"])
+
+
+def test_clean_python_text_ascii_only():
+    dirty = 'def f():\n    """Docstring"""\n    x = "héllo мир"\n    return x\n'
+    cleaned = clean_python_text(dirty)
+    assert '"""Docstring"""' not in cleaned
+    assert all(c in ("\n", "\t") or (32 <= ord(c) <= 126) for c in cleaned)
+
+
+def test_ast_augmentation_renames_locals():
+    code = "def add(alpha, beta):\n    total = alpha + beta\n    return total\n"
+    aug = augment_python_code(code, seed=42, drop_comment_prob=1.0)
+    assert "arg_0" in aug
+    assert "var_0" in aug
+    assert "def add(" in aug

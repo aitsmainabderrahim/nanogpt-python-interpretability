@@ -8,15 +8,28 @@ séparation stricte Train / Val / Test (80 / 10 / 10) au niveau des fichiers ent
 import argparse
 import os
 import random
+import re
 from pathlib import Path
 from typing import List, Tuple
 
 import numpy as np
 
+from src.augmentation import augment_python_code
 from src.tokenizer import CharTokenizer
 from src.utils import ensure_dirs, load_config, set_seed
 
-EXCLUDED_DIRS = {"test", "tests", "__pycache__", "site-packages", "idlelib", "tkinter", "turtledemo"}
+EXCLUDED_DIRS = {"test", "tests", "idle_test", "__pycache__", "site-packages", "idlelib", "tkinter", "turtledemo"}
+
+
+def clean_python_text(text: str) -> str:
+    """
+    Supprime les docstrings multi-lignes massives et filtre strictement les caractères
+    pour ne conserver que l'ASCII imprimable (32 <= ord(c) <= 126), '\\n' et '\\t'.
+    """
+    # Suppression des docstrings multi-lignes ("""...""" ou '''...''')
+    text = re.sub(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'', '', text)
+    # Filtrage ASCII strict
+    return "".join(c for c in text if c in ("\n", "\t") or (32 <= ord(c) <= 126))
 
 
 def collect_python_file_contents(
@@ -46,6 +59,9 @@ def collect_python_file_contents(
             content = py_file.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
+        if not content.strip():
+            continue
+        content = clean_python_text(content)
         if not content.strip():
             continue
         encoded_len = len(content.encode("utf-8"))
@@ -126,7 +142,12 @@ def prepare_data(config_path: str, source_dir: str = None) -> Tuple[Path, Path, 
         val_ratio=config["data"].get("val_split", 0.1),
     )
 
-    train_text = "\n\n".join(train_files)
+    # Augmentation syntaxique uniquement sur le split d'entraînement (jamais sur val/test)
+    augmented_train = [
+        augment_python_code(code, seed=seed + idx)
+        for idx, code in enumerate(train_files)
+    ]
+    train_text = "\n\n".join(train_files + augmented_train)
     val_text = "\n\n".join(val_files)
     test_text = "\n\n".join(test_files)
 

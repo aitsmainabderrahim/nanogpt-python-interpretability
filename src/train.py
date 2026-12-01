@@ -98,6 +98,9 @@ def train(config_path: str, checkpoint_dir: str = None, resume: bool = True) -> 
 
     ckpt_dir = checkpoint_dir or config["paths"]["checkpoint_dir"]
     Path(ckpt_dir).mkdir(parents=True, exist_ok=True)
+    best_ckpt_name = t_cfg.get("best_ckpt_name", "ckpt_best.pt")
+    patience = t_cfg.get("early_stopping_patience", 5)
+    no_improve_count = 0
     start_iter = 0
     best_val_loss = float("inf")
     history = []
@@ -124,11 +127,17 @@ def train(config_path: str, checkpoint_dir: str = None, resume: bool = True) -> 
             pbar.set_description(f"train {losses['train']:.3f} | val {losses['val']:.3f}")
             if losses["val"] < best_val_loss:
                 best_val_loss = losses["val"]
+                no_improve_count = 0
                 save_checkpoint(
                     {"model": model.state_dict(), "config": config, "vocab_size": tokenizer.vocab_size, "iter_num": iter_num, "best_val_loss": best_val_loss},
                     ckpt_dir,
-                    filename="ckpt_best.pt",
+                    filename=best_ckpt_name,
                 )
+            else:
+                no_improve_count += 1
+                if patience and no_improve_count >= patience:
+                    print(f"[train] Early stopping déclenché à l'itération {iter_num} (patience={patience}).")
+                    break
 
         xb, yb = get_batch(train_data, gpt_cfg.block_size, t_cfg["batch_size"], device)
         optimizer.zero_grad(set_to_none=True)

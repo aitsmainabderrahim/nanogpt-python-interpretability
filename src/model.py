@@ -19,10 +19,11 @@ class GPTConfig:
     block_size: int = 256
     vocab_size: int = 128
     n_layer: int = 6
-    n_head: int = 6
+    n_head: 6
     n_embd: int = 384
     dropout: float = 0.2
     bias: bool = False
+    label_smoothing: float = 0.0
 
 
 class LayerNorm(nn.Module):
@@ -192,7 +193,11 @@ class NanoGPT(nn.Module):
 
         loss = None
         if targets is not None:
-            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+            loss = F.cross_entropy(
+                logits.view(-1, logits.size(-1)),
+                targets.view(-1),
+                label_smoothing=self.config.label_smoothing,
+            )
 
         if return_attentions:
             return logits, loss, attentions

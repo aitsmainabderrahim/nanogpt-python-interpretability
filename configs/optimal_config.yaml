@@ -1,0 +1,46 @@
+# Configuration optimale calibrée (~2.1M paramètres pour ~4.2 Mo de corpus)
+seed: 42
+
+data:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_bin: "data/processed/train.bin"
+  val_bin: "data/processed/val.bin"
+  test_bin: "data/processed/test.bin"
+  corpus_filename: "python_corpus.txt"
+  max_corpus_mb: 4.2
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+
+model:
+  block_size: 512      # Fenêtre de contexte étendue
+  n_layer: 6           # 6 blocs Transformer
+  n_head: 6            # 6 têtes d'attention (head_dim = 32)
+  n_embd: 192          # ~2.1M paramètres
+  dropout: 0.20
+  bias: false
+  label_smoothing: 0.05
+
+training:
+  batch_size: 32
+  max_iters: 6000
+  eval_interval: 250
+  eval_iters: 100
+  save_interval: 500
+  early_stopping_patience: 5
+  best_ckpt_name: "ckpt_optimal_best.pt"
+  learning_rate: 5.0e-4
+  weight_decay: 0.15
+  beta1: 0.9
+  beta2: 0.95
+  grad_clip: 1.0
+  warmup_iters: 300
+  lr_decay_iters: 6000
+  min_lr: 5.0e-5
+  use_amp: true
+
+paths:
+  checkpoint_dir: "results/checkpoints"
+  figures_dir: "results/figures"
+  metrics_dir: "results/metrics"

@@ -67,7 +67,12 @@ def plot_embeddings_2d(
     plt.scatter(coords[:, 0], coords[:, 1], alpha=0.6, s=40)
     for idx, (x, y) in enumerate(coords):
         ch = tokenizer.itos[idx]
-        label = repr(ch)[1:-1] if ch in ("\n", "\t", " ") else ch
+        if ch in ("\n", "\t", " "):
+            label = repr(ch)[1:-1]
+        elif 32 <= ord(ch) <= 126:
+            label = ch
+        else:
+            continue
         plt.annotate(label, (x, y), fontsize=9, alpha=0.85)
     plt.title(title)
     plt.xlabel("Composante 1")
