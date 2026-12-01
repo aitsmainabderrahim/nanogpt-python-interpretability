@@ -1,0 +1,43 @@
+# Configuration de base (équilibrée pour GPU Colab/Kaggle T4/P100)
+seed: 42
+
+data:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_bin: "data/processed/train.bin"
+  val_bin: "data/processed/val.bin"
+  test_bin: "data/processed/test.bin"
+  corpus_filename: "python_corpus.txt"
+  max_corpus_mb: 4.0
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+
+model:
+  block_size: 256      # Longueur de contexte (caractères)
+  n_layer: 6           # Nombre de blocs Transformer
+  n_head: 6            # Nombre de têtes d'attention par bloc
+  n_embd: 384          # Dimension des embeddings
+  dropout: 0.2
+  bias: false          # Sans biais dans les couches linéaires et LayerNorm (style nanoGPT)
+
+training:
+  batch_size: 64
+  max_iters: 5000
+  eval_interval: 250
+  eval_iters: 100
+  save_interval: 500   # Sauvegarde fréquente pour reprise automatique
+  learning_rate: 3.0e-4
+  weight_decay: 0.1
+  beta1: 0.9
+  beta2: 0.99
+  grad_clip: 1.0
+  warmup_iters: 200
+  lr_decay_iters: 5000
+  min_lr: 3.0e-5
+  use_amp: true        # Mixed precision (float16/bfloat16)
+
+paths:
+  checkpoint_dir: "results/checkpoints"
+  figures_dir: "results/figures"
+  metrics_dir: "results/metrics"

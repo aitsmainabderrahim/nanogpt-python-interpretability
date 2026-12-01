@@ -1,0 +1,43 @@
+# Configuration étendue (GPU T4/P100/V100 avec plus de capacité)
+seed: 42
+
+data:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_bin: "data/processed/train.bin"
+  val_bin: "data/processed/val.bin"
+  test_bin: "data/processed/test.bin"
+  corpus_filename: "python_corpus.txt"
+  max_corpus_mb: 4.0
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+
+model:
+  block_size: 256
+  n_layer: 8
+  n_head: 8
+  n_embd: 512
+  dropout: 0.2
+  bias: false
+
+training:
+  batch_size: 64
+  max_iters: 8000
+  eval_interval: 500
+  eval_iters: 100
+  save_interval: 500
+  learning_rate: 3.0e-4
+  weight_decay: 0.1
+  beta1: 0.9
+  beta2: 0.99
+  grad_clip: 1.0
+  warmup_iters: 300
+  lr_decay_iters: 8000
+  min_lr: 3.0e-5
+  use_amp: true
+
+paths:
+  checkpoint_dir: "results/checkpoints"
+  figures_dir: "results/figures"
+  metrics_dir: "results/metrics"

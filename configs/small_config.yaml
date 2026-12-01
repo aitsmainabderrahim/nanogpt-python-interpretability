@@ -1,0 +1,43 @@
+# Configuration légère (prototypage rapide / CPU ou petit GPU)
+seed: 42
+
+data:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_bin: "data/processed/train.bin"
+  val_bin: "data/processed/val.bin"
+  test_bin: "data/processed/test.bin"
+  corpus_filename: "python_corpus.txt"
+  max_corpus_mb: 2.0
+  train_split: 0.8
+  val_split: 0.1
+  test_split: 0.1
+
+model:
+  block_size: 128
+  n_layer: 4
+  n_head: 4
+  n_embd: 128
+  dropout: 0.1
+  bias: false
+
+training:
+  batch_size: 32
+  max_iters: 2000
+  eval_interval: 200
+  eval_iters: 50
+  save_interval: 500
+  learning_rate: 5.0e-4
+  weight_decay: 0.1
+  beta1: 0.9
+  beta2: 0.99
+  grad_clip: 1.0
+  warmup_iters: 100
+  lr_decay_iters: 2000
+  min_lr: 5.0e-5
+  use_amp: true
+
+paths:
+  checkpoint_dir: "results/checkpoints"
+  figures_dir: "results/figures"
+  metrics_dir: "results/metrics"

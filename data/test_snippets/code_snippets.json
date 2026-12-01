@@ -1,0 +1,25 @@
+{
+  "description": "Extraits de code Python ciblés pour l'analyse d'interprétabilité (attention, induction, indentation, syntaxe).",
+  "snippets": [
+    {
+      "id": "induction_var",
+      "category": "induction",
+      "code": "alpha = 10\nbeta = 20\nres = alpha + beta\nprint(alpha)\n"
+    },
+    {
+      "id": "brackets_nesting",
+      "category": "syntax",
+      "code": "def f(x):\n    return [(i, i * 2) for i in range(len(x)) if i % 2 == 0]\n"
+    },
+    {
+      "id": "indentation_blocks",
+      "category": "indentation",
+      "code": "if cond:\n    for item in items:\n        if item > 0:\n            total += item\nreturn total\n"
+    },
+    {
+      "id": "class_method",
+      "category": "structure",
+      "code": "class Node:\n    def __init__(self, val):\n        self.val = val\n        self.next = None\n"
+    }
+  ]
+}
