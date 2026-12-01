@@ -6,6 +6,7 @@ séparation stricte Train / Val / Test (80 / 10 / 10) au niveau des fichiers ent
 """
 
 import argparse
+import os
 import random
 from pathlib import Path
 from typing import List, Tuple
@@ -15,17 +16,26 @@ import numpy as np
 from src.tokenizer import CharTokenizer
 from src.utils import ensure_dirs, load_config, set_seed
 
+EXCLUDED_DIRS = {"test", "tests", "__pycache__", "site-packages", "idlelib", "tkinter", "turtledemo"}
+
 
 def collect_python_file_contents(
     source_dir: Path,
     max_bytes: int,
     seed: int = 42,
+    min_file_bytes: int = 2 * 1024,
+    max_file_bytes: int = 80 * 1024,
 ) -> List[str]:
     """
-    Collecte les fichiers .py d'un répertoire de manière reproductible (seed fixe)
-    sans dépasser max_bytes (< 5 Mo). Retourne une liste de contenus de fichiers entiers.
+    Collecte les fichiers .py d'un répertoire de manière déterministe (tri + seed fixe)
+    en excluant les dossiers de tests/cache et en filtrant par taille (2 Ko à 80 Ko),
+    jusqu'à atteindre max_bytes (< 5 Mo).
     """
-    py_files = sorted(source_dir.rglob("*.py"))
+    py_files = [
+        p
+        for p in sorted(source_dir.rglob("*.py"))
+        if not any(part in EXCLUDED_DIRS for part in p.parts)
+    ]
     rng = random.Random(seed)
     rng.shuffle(py_files)
 
@@ -39,8 +49,10 @@ def collect_python_file_contents(
         if not content.strip():
             continue
         encoded_len = len(content.encode("utf-8"))
-        if total_bytes + encoded_len > max_bytes:
+        if encoded_len < min_file_bytes or encoded_len > max_file_bytes:
             continue
+        if total_bytes + encoded_len > max_bytes:
+            break
         file_contents.append(content)
         total_bytes += encoded_len
 
@@ -83,12 +95,20 @@ def prepare_data(config_path: str, source_dir: str = None) -> Tuple[Path, Path, 
 
     raw_dir = Path(config["data"]["raw_dir"])
     processed_dir = Path(config["data"]["processed_dir"])
-    max_mb = min(float(config["data"].get("max_corpus_mb", 4.0)), 4.99)
+    max_mb = min(float(config["data"].get("max_corpus_mb", 3.8)), 4.99)
     max_bytes = int(max_mb * 1024 * 1024)
+    block_size = int(config["model"]["block_size"])
 
-    # Priorité aux fichiers .py présents dans raw_dir, sinon collecte depuis source_dir (ou src/)
-    raw_py_files = list(raw_dir.rglob("*.py"))
-    src = raw_dir if raw_py_files else (Path(source_dir) if source_dir else Path("src"))
+    # Vérifie si data/raw/ contient déjà au moins 1 Mo de fichiers .py
+    raw_py_bytes = sum(p.stat().st_size for p in raw_dir.rglob("*.py") if p.is_file())
+    if source_dir is not None:
+        src = Path(source_dir)
+    elif raw_py_bytes >= 1024 * 1024:
+        src = raw_dir
+    else:
+        # Collecte fiable depuis la bibliothèque standard Python
+        src = Path(os.path.dirname(os.__file__))
+        print(f"[data_prep] data/raw/ < 1 Mo, collecte depuis la stdlib Python : {src}")
 
     file_contents = collect_python_file_contents(src, max_bytes=max_bytes, seed=seed)
     if not file_contents:
@@ -116,6 +136,10 @@ def prepare_data(config_path: str, source_dir: str = None) -> Tuple[Path, Path, 
     train_ids = np.array(tokenizer.encode(train_text), dtype=np.uint16)
     val_ids = np.array(tokenizer.encode(val_text), dtype=np.uint16)
     test_ids = np.array(tokenizer.encode(test_text), dtype=np.uint16)
+
+    assert len(train_ids) > block_size, f"train.bin trop petit ({len(train_ids)} <= block_size={block_size})"
+    assert len(val_ids) > block_size, f"val.bin trop petit ({len(val_ids)} <= block_size={block_size})"
+    assert len(test_ids) > block_size, f"test.bin trop petit ({len(test_ids)} <= block_size={block_size})"
 
     train_path = Path(config["data"].get("train_bin", processed_dir / "train.bin"))
     val_path = Path(config["data"].get("val_bin", processed_dir / "val.bin"))

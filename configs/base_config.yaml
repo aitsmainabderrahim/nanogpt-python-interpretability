@@ -8,7 +8,7 @@ data:
   val_bin: "data/processed/val.bin"
   test_bin: "data/processed/test.bin"
   corpus_filename: "python_corpus.txt"
-  max_corpus_mb: 4.0
+  max_corpus_mb: 3.8
   train_split: 0.8
   val_split: 0.1
   test_split: 0.1
