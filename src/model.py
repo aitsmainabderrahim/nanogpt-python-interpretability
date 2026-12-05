@@ -14,7 +14,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GPTConfig:
     block_size: int = 256
     vocab_size: int = 128

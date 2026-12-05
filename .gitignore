@@ -26,3 +26,6 @@ results/metrics/*
 # IDE
 .vscode/
 .idea/
+
+venv/
+*.pt
