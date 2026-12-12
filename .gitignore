@@ -29,3 +29,5 @@ results/metrics/*
 
 venv/
 *.pt
+
+models_v2/*.pt
