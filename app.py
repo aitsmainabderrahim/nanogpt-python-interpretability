@@ -7,8 +7,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from src.registry import BPE, LOCK, REGISTRY, load
+from src.registry import Agbiaa, BPE, LOCK, Optimal, REGISTRY, load
 from src.selection import select
+
+
+MODEL_LABELS = {
+    BPE.name: "nanoGPT BPE",
+    Optimal.name: "nanoGPT Char-Level - 6 couches",
+    Agbiaa.name: "nanoGPT Char-Level - 8 couches",
+}
 
 
 def generate(adapter, prompt, temp, k, n, length):
@@ -46,7 +53,7 @@ def plot_attention_map(adapter, code, layer_choice, head_choice):
     ax.set_yticklabels([tokens_lbl[i] for i in ticks], color="#e2e8f0", fontsize=8, parse_math=False)
 
     ax.set_title(
-        f"{adapter.name} · {len(labels)} tokens — {layer_choice} | {head_choice} (Entropie = {entropy:.2f} bits)",
+        f"{MODEL_LABELS[adapter.name]} · {len(labels)} tokens - {layer_choice} | {head_choice} (Entropie = {entropy:.2f} bits)",
         color="#f8fafc", fontsize=9, fontweight="bold", pad=10
     )
     ax.set_xlabel("Tokens Clés (Key — contexte passé)", color="#94a3b8", fontsize=9)
@@ -74,13 +81,13 @@ def run_pipeline(name, prompt, auto_mode, temp, top_k, n_cand, max_toks, layer_c
             start = time.perf_counter()
             code, status = generate(adapter, prompt, temp, int(top_k), int(n_cand), int(max_toks))
             elapsed = time.perf_counter() - start
-            diag = (f"{name} · {adapter.device.upper()} · {status}\nT={temp:.2f} · K={top_k} · N={n_cand} · "
+            diag = (f"{MODEL_LABELS[name]} · {adapter.device.upper()} · {status}\nT={temp:.2f} · K={top_k} · N={n_cand} · "
                     f"{max_toks} {adapter.unit} · {elapsed:.2f} s\n"
                     "L’AST ne garantit pas la correction fonctionnelle.")
             if adapter.fallback:
                 diag += "\n" + adapter.fallback
         except Exception as exc:
-            return "", f"{name} — {error_message(exc)}", None, None
+            return "", f"{MODEL_LABELS.get(name, name)} - {error_message(exc)}", None, None
         try:
             fig = plot_attention_map(adapter, code, layer_choice, head_choice)
         except Exception as exc:
@@ -102,7 +109,7 @@ def update_attention_only(name, result, layer, head):
 
 def description(cls):
     vocab, layers, heads, width, window = cls.shape
-    return (f"**{cls.name}** · {cls.info} · vocabulaire de **{vocab} tokens** · "
+    return (f"**{MODEL_LABELS[cls.name]}** · {cls.info} · vocabulaire de **{vocab} tokens** · "
             f"**{layers} couches × {heads} têtes** · dimension {width} · contexte de {window} {cls.unit}"
             + (f"\n\n⚠️ {cls.missing()}" if cls.missing() else ""))
 
@@ -139,7 +146,8 @@ with gr.Blocks(title=TITLE, **({} if modern else {"theme": theme})) as demo:
     result = gr.State(None)
     with gr.Row():
         with gr.Column(scale=1):
-            selector = gr.Dropdown(choices=list(REGISTRY), value=BPE.name, label="Modèle")
+            selector = gr.Dropdown(choices=[(label, key) for key, label in MODEL_LABELS.items()],
+                                   value=BPE.name, label="Modèle")
             prompt_box = gr.Code(
                 label="</> Amorce de code Python (Prompt)",
                 language="python",

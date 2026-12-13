@@ -3,8 +3,8 @@ import asyncio
 
 from gradio.state_holder import SessionState
 
-from app import EXAMPLES, demo, run_pipeline, select_model, update_attention_only
-from src.registry import REGISTRY
+from app import EXAMPLES, demo, run_pipeline, select_model, selector, update_attention_only
+from src.registry import Agbiaa, BPE, Optimal, REGISTRY
 
 
 def test_gradio_switch():
@@ -16,8 +16,16 @@ def test_gradio_switch():
             response = await demo.process_api(index, list(values), state=state)
             return response["data"]
 
-        for cls in REGISTRY.values():
+        expected = [
+            ("nanoGPT BPE", BPE.name),
+            ("nanoGPT Char-Level - 6 couches", Optimal.name),
+            ("nanoGPT Char-Level - 8 couches", Agbiaa.name),
+        ]
+        assert selector.choices == expected
+        for label, key in expected:
+            cls = REGISTRY[key]
             updates = await call(select_model, cls.name)
+            assert label in updates[0]
             assert updates[-4] in ("", None) and updates[-2] is None
             layer, head = updates[1]["value"], updates[2]["value"]
             assert (await call(update_attention_only, cls.name, None, layer, head))[0] is None
@@ -27,7 +35,7 @@ def test_gradio_switch():
             result = await call(run_pipeline, cls.name, EXAMPLES[0][0], False,
                                 .6, 10, 2, 30, layer, head)
             assert result[0] and result[2], result[1]
-            assert cls.name in result[1]
+            assert result[1].startswith(label)
             new_plot = await call(update_attention_only, cls.name, None, "Couche 1", "Tête 1")
             assert new_plot[0] and new_plot[0] != result[2]
 
