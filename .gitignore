@@ -31,3 +31,9 @@ venv/
 *.pt
 
 models_v2/*.pt
+
+*.pth
+*.ckpt
+*.safetensors
+.tmp_ckpt*/
+models_agbiaa/
