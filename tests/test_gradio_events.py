@@ -1,0 +1,34 @@
+"""Exercise Gradio preprocessing, state and component updates without a network."""
+import asyncio
+
+from gradio.state_holder import SessionState
+
+from app import EXAMPLES, demo, run_pipeline, select_model, update_attention_only
+from src.registry import REGISTRY
+
+
+def test_gradio_switch():
+    async def exercise():
+        state = SessionState(demo)
+
+        async def call(fn, *values):
+            index = next(i for i, dep in demo.fns.items() if dep.fn is fn)
+            response = await demo.process_api(index, list(values), state=state)
+            return response["data"]
+
+        for cls in REGISTRY.values():
+            updates = await call(select_model, cls.name)
+            assert updates[-4] in ("", None) and updates[-2] is None
+            layer, head = updates[1]["value"], updates[2]["value"]
+            assert (await call(update_attention_only, cls.name, None, layer, head))[0] is None
+            if cls.missing():
+                assert cls.missing() in updates[-3]
+                continue
+            result = await call(run_pipeline, cls.name, EXAMPLES[0][0], False,
+                                .6, 10, 2, 30, layer, head)
+            assert result[0] and result[2], result[1]
+            assert cls.name in result[1]
+            new_plot = await call(update_attention_only, cls.name, None, "Couche 1", "Tête 1")
+            assert new_plot[0] and new_plot[0] != result[2]
+
+    asyncio.run(exercise())
