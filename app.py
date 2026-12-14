@@ -1,21 +1,14 @@
 import time
 
 import gradio as gr
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
 import torch
 
-from src.registry import Agbiaa, BPE, LOCK, Optimal, REGISTRY, load
+from src.heatmap import plot_attention_map
+from src.registry import BPE, LOCK, REGISTRY, load
 from src.selection import select
-
-
-MODEL_LABELS = {
-    BPE.name: "nanoGPT BPE",
-    Optimal.name: "nanoGPT Char-Level - 6 couches",
-    Agbiaa.name: "nanoGPT Char-Level - 8 couches",
-}
+from src.studio import MODEL_LABELS, HEADER, comparison, description, diagnostic
+from src.bertviz_visualization import SessionTrace, viewer_html
+from src.registry import ROOT
 
 
 def generate(adapter, prompt, temp, k, n, length):
@@ -24,52 +17,13 @@ def generate(adapter, prompt, temp, k, n, length):
     return select(adapter.sample(prompt, length, n, temp, k), prompt)
 
 
-def plot_attention_map(adapter, code, layer_choice, head_choice):
-    layer = int(layer_choice.split()[-1]) - 1
-    att_heads, labels = adapter.attention(code, layer)
-    tokens_lbl = [v.replace(" ", "·").replace("\n", "↵").replace("\t", "⇥") for v in labels]
-    if head_choice.startswith("Moyenne"):
-        mat = att_heads.mean(axis=0)
-    else:
-        mat = att_heads[int(head_choice.split()[-1]) - 1]
-
-    entropy = float(-np.sum(mat * np.log2(mat + 1e-9), axis=-1).mean())
-
-    fig, ax = plt.subplots(figsize=(7.2, 5.6), dpi=120)
-    fig.patch.set_facecolor("#0f172a")
-    ax.set_facecolor("#0f172a")
-
-    im = ax.imshow(mat, cmap="viridis", aspect="auto", vmin=0.0, vmax=min(1.0, float(mat.max()) + 0.05))
-    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    cbar.ax.yaxis.set_tick_params(color="#cbd5e1")
-    plt.setp(plt.getp(cbar.ax.axes, "yticklabels"), color="#cbd5e1", fontsize=8)
-    cbar.set_label(f"Poids d'attention ({layer_choice} | {head_choice})", color="#e2e8f0", fontsize=9)
-
-    step = max(1, len(tokens_lbl) // 24)
-    ticks = list(range(0, len(tokens_lbl), step))
-    ax.set_xticks(ticks)
-    ax.set_yticks(ticks)
-    ax.set_xticklabels([tokens_lbl[i] for i in ticks], rotation=60, ha="right", color="#e2e8f0", fontsize=8, parse_math=False)
-    ax.set_yticklabels([tokens_lbl[i] for i in ticks], color="#e2e8f0", fontsize=8, parse_math=False)
-
-    ax.set_title(
-        f"{MODEL_LABELS[adapter.name]} · {len(labels)} tokens - {layer_choice} | {head_choice} (Entropie = {entropy:.2f} bits)",
-        color="#f8fafc", fontsize=9, fontweight="bold", pad=10
-    )
-    ax.set_xlabel("Tokens Clés (Key — contexte passé)", color="#94a3b8", fontsize=9)
-    ax.set_ylabel("Tokens Requêtes (Query — position prédite)", color="#94a3b8", fontsize=9)
-    plt.tight_layout()
-    plt.close(fig)
-    return fig
-
-
 def error_message(exc):
     if isinstance(exc, (MemoryError, torch.OutOfMemoryError)) or "allocate memory" in str(exc):
         return "Mémoire insuffisante. Réduisez le nombre de candidats ou la longueur."
     return str(exc)[:350]
 
 
-def run_pipeline(name, prompt, auto_mode, temp, top_k, n_cand, max_toks, layer_choice, head_choice):
+def run_pipeline(name, prompt, auto_mode, temp, top_k, n_cand, max_toks, layer_choice, head_choice, cache=None, limit=512, *, render=True):
     with LOCK:
         try:
             adapter = load(name)
@@ -87,31 +41,24 @@ def run_pipeline(name, prompt, auto_mode, temp, top_k, n_cand, max_toks, layer_c
             if adapter.fallback:
                 diag += "\n" + adapter.fallback
         except Exception as exc:
-            return "", f"{MODEL_LABELS.get(name, name)} - {error_message(exc)}", None, None
+            return "", diagnostic(f"{MODEL_LABELS.get(name, name)} - {error_message(exc)}"), None, None
         try:
-            fig = plot_attention_map(adapter, code, layer_choice, head_choice)
+            fig = plot_attention_map(adapter, code, layer_choice, head_choice, cache, limit) if render else None
         except Exception as exc:
             fig = None
             diag += "\nAttention indisponible — " + error_message(exc)
-        return code, diag, fig, (name, code)
+        return code, diagnostic(diag), fig, (name, code)
 
 
-def update_attention_only(name, result, layer, head):
+def update_attention_only(name, result, layer, head, cache=None, limit=512):
     if not result or result[0] != name or not result[1]:
         return None
     with LOCK:
         try:
-            return plot_attention_map(load(name), result[1], layer, head)
+            return plot_attention_map(load(name), result[1], layer, head, cache, limit)
         except Exception as exc:
             gr.Warning(error_message(exc))
             return None
-
-
-def description(cls):
-    vocab, layers, heads, width, window = cls.shape
-    return (f"**{MODEL_LABELS[cls.name]}** · {cls.info} · vocabulaire de **{vocab} tokens** · "
-            f"**{layers} couches × {heads} têtes** · dimension {width} · contexte de {window} {cls.unit}"
-            + (f"\n\n⚠️ {cls.missing()}" if cls.missing() else ""))
 
 
 def select_model(name):
@@ -124,7 +71,7 @@ def select_model(name):
             gr.update(choices=heads_list, value=heads_list[0]), temp, k, n,
             gr.update(value=length, maximum=150 if cls is BPE else min(window, 400),
                       label=f"Nouveaux tokens ({cls.unit})"),
-            "", cls.missing(), None, None)
+            "", diagnostic(cls.missing()) if cls.missing() else "", None, None)
 
 
 EXAMPLES = [
@@ -135,69 +82,148 @@ EXAMPLES = [
     ["class BufferReader:\n    def __init__(self, stream, size=1024):\n"],
 ]
 
+def compare_all(prompt):
+    results = []
+    for cls in REGISTRY.values():
+        code, report, _, _ = run_pipeline(cls.name, prompt, True, *cls.defaults,
+                                          "Couche 1", "Moyenne", render=False)
+        results.extend([code, report])
+    return results
 
-TITLE = "nanoGPT — Génération Python & Interprétabilité Mécaniste"
-theme = gr.themes.Soft(primary_hue="blue", neutral_hue="slate")
-modern = int(gr.__version__.split(".")[0]) >= 6
 
-with gr.Blocks(title=TITLE, **({} if modern else {"theme": theme})) as demo:
-    gr.Markdown("# 🐍 " + TITLE)
-    details = gr.Markdown(description(BPE))
+def explore(name, result, cache, limit, local, kind):
+    if not result or name != result[0]:
+        return diagnostic("Générez d’abord du code avec ce modèle.")
+    try:
+        trace = cache.get(name, result[1], min(int(limit), 96))
+        return f"<p>{trace.notice}</p>" + viewer_html(trace, kind, local)
+    except Exception as exc:
+        return diagnostic(error_message(exc))
+
+
+def clear_views():
+    return [""] * 3
+
+
+def refresh(name):
+    return description(REGISTRY[name])
+
+
+def example_button(label, text):
+    gr.Button(label, size="sm").click(lambda: text, outputs=prompt_box, queue=False)
+
+
+TITLE = "nanoGPT Studio"
+theme = gr.themes.Base(primary_hue="blue", neutral_hue="slate", font=["Segoe UI", "sans-serif"],
+                       font_mono=["Consolas", "monospace"])
+css = (ROOT / "src/studio.css").read_text(encoding="utf-8")
+events = dict(concurrency_id="inference", concurrency_limit=1)
+VIEWS = [
+    ("Head View · BertViz", "head", "Survolez une requête ou une clé pour isoler ses liens. Activez les têtes par couleur."),
+    ("Model View · BertViz", "model", "Chaque miniature représente une tête. Sélectionnez-la pour examiner ses connexions."),
+    ("Neuron View · Q/K", "neuron", "Adaptation personnalisée. Chaque dimension contribue par Qᵈ × Kᵈ / √dₖ au score avant masque et softmax. Les clés futures sont masquées."),
+]
+
+with gr.Blocks(title=TITLE) as demo:
     result = gr.State(None)
-    with gr.Row():
-        with gr.Column(scale=1):
+    cache = gr.State(SessionTrace(), time_to_live=1800)
+    with gr.Row(equal_height=True):
+        with gr.Column(scale=2, min_width=290):
+            gr.HTML(HEADER)
+        with gr.Column(min_width=280):
             selector = gr.Dropdown(choices=[(label, key) for key, label in MODEL_LABELS.items()],
-                                   value=BPE.name, label="Modèle")
-            prompt_box = gr.Code(
-                label="</> Amorce de code Python (Prompt)",
-                language="python",
-                value=EXAMPLES[0][0],
-                lines=7,
-            )
-            auto_chk = gr.Checkbox(value=True, label="⚡ Réglage automatique intelligent (recommandé)")
-
-            with gr.Accordion("⚙️ Réglages manuels avancés (optionnel)", open=False):
-                temp_sl = gr.Slider(0.2, 1.1, value=0.52, step=0.02, label="Température")
-                topk_sl = gr.Slider(5, 60, value=20, step=1, label="Top-K")
-                ncand_sl = gr.Slider(2, 12, value=8, step=1, label="Candidats parallèles (Best-of-N)")
-                maxtok_sl = gr.Slider(30, 150, value=75, step=5, label="Nouveaux tokens BPE (~3.3 car/token)")
-
-            run_btn = gr.Button("🚀 Générer et analyser", variant="primary", size="lg")
-            gr.Examples(examples=EXAMPLES, inputs=[prompt_box], label="Exemples prêts à tester (1 clic)")
-
-        with gr.Column(scale=1):
-            code_out_box = gr.Code(label="</> Code Python généré (Réparé & Filtré AST)", language="python", lines=9)
-            diag_box = gr.Textbox(label="Diagnostic de génération & Analyse de portée AST", interactive=False)
-
+                                   value=BPE.name, label="Modèle actif", filterable=False)
+    details = gr.HTML(description(BPE))
+    with gr.Tabs(selected="generate") as tabs:
+        with gr.Tab("Génération de code", id="generate"):
+            with gr.Row(equal_height=True):
+                with gr.Column(elem_classes="panel", min_width=280):
+                    gr.HTML("<h3><span>01</span>Amorce Python</h3>")
+                    prompt_box = gr.Code(value=EXAMPLES[0][0], language="python", lines=8,
+                                         max_lines=16, show_label=False, interactive=True)
+                    with gr.Row(elem_classes="samples"):
+                        for label, example in zip(["Octets", "En-têtes", "Entier", "Dossier", "Classe"], EXAMPLES):
+                            example_button(label, example[0])
+                    auto_chk = gr.Checkbox(value=True, label="Réglage automatique selon l’amorce")
+                    with gr.Accordion("Réglages manuels avancés", open=False):
+                        gr.Markdown("Décochez le réglage automatique pour appliquer ces valeurs.")
+                        temp_sl = gr.Slider(.2, 1.1, value=.52, step=.02, label="Température")
+                        topk_sl = gr.Slider(5, 60, value=20, step=1, label="Top-K")
+                        ncand_sl = gr.Slider(2, 12, value=8, step=1, label="Candidats · Best-of-N")
+                        maxtok_sl = gr.Slider(30, 150, value=75, step=5, label="Nouveaux tokens BPE")
+                    with gr.Row():
+                        run_btn = gr.Button("Générer et analyser", variant="primary", scale=2, elem_id="run")
+                        reset = gr.Button("Réinitialiser")
+                with gr.Column(elem_classes="panel", min_width=280):
+                    gr.HTML("<h3><span>02</span>Code généré</h3>")
+                    code_out_box = gr.Code(language="python", lines=9, max_lines=18, interactive=False,
+                                           buttons=["copy", "download"], show_label=False)
+                    gr.HTML("<h3>Diagnostic de génération</h3>")
+                    diag_box = gr.HTML(diagnostic(""))
+                    jump = gr.Button("Explorer l’attention  →")
+        with gr.Tab("Interprétabilité mécaniste", id="interpret"):
+            gr.Markdown("Analyse du **code affiché** après sélection et éventuelle réparation AST, ou de la sortie brute signalée. "
+                        "Les poids décrivent les connexions. Une ablation reste nécessaire pour tester leur rôle causal.")
             with gr.Row():
-                layer_dd = gr.Dropdown(
-                    choices=[f"Couche {i}" for i in range(1, 9)],
-                    value="Couche 8",
-                    label="Couche Transformer",
-                )
-                head_dd = gr.Dropdown(
-                    choices=["Moyenne (8 têtes)"] + [f"Tête {i}" for i in range(1, 9)],
-                    value="Moyenne (8 têtes)",
-                    label="Tête d'attention",
-                )
+                limit = gr.Slider(8, 512, value=64, step=1, label="Derniers tokens · plafond interactif de 96 hors heatmap")
+                local = gr.Checkbox(label="Forcer les vues locales sans BertViz", value=False)
+            with gr.Tabs():
+                with gr.Tab("Attention Heatmap"):
+                    gr.Markdown("Chaque ligne répartit l’attention d’une requête entre les clés accessibles. "
+                                "Espace (· sur la carte, ␠ dans les vues interactives), retour à la ligne (↵), tabulation (⇥). Les sous-mots BPE gardent leur notation native.")
+                    with gr.Row():
+                        layer_dd = gr.Dropdown([f"Couche {i}" for i in range(1, 9)], value="Couche 8", label="Couche")
+                        head_dd = gr.Dropdown(["Moyenne (8 têtes)"] + [f"Tête {i}" for i in range(1, 9)],
+                                              value="Moyenne (8 têtes)", label="Tête")
+                        download = gr.Button("Télécharger la carte PNG")
+                    attn_plot = gr.Plot(show_label=False, format="png", elem_id="heatmap")
+                viewers = []
+                for title, kind, explanation in VIEWS:
+                    with gr.Tab(title):
+                        gr.Markdown(explanation)
+                        open_view = gr.Button("Afficher " + title.split(" ·")[0], variant="primary")
+                        html = gr.HTML()
+                        viewers.append(html)
+                        open_view.click(explore, [selector, result, cache, limit, local, gr.State(kind)], html, **events)
+        with gr.Tab("Comparaison des modèles", id="compare"):
+            gr.HTML(comparison())
+            gr.Markdown("Même amorce, réglages automatiques propres à chaque modèle. Durées hors chargement et visualisation. "
+                        "Les budgets et unités de tokenisation diffèrent.")
+            shared = gr.Code(language="python", label="Amorce commune", value=EXAMPLES[0][0], lines=4, interactive=True)
+            with gr.Row():
+                gr.Button("Reprendre l’amorce de génération").click(lambda x: x, prompt_box, shared)
+                compare = gr.Button("Comparer les trois modèles", variant="primary")
+            comparison_outputs = []
+            with gr.Row():
+                for label in MODEL_LABELS.values():
+                    with gr.Column(elem_classes="panel", min_width=275):
+                        gr.HTML(f"<h3>{label}</h3>")
+                        comparison_outputs.extend([gr.Code(language="python", lines=10, interactive=False,
+                                                           show_label=False), gr.HTML()])
+            compare.click(compare_all, shared, comparison_outputs, **events).then(refresh, selector, details)
 
-            attn_plot = gr.Plot(label="Carte d'attention réelle · fin du code affiché, dans la fenêtre du modèle")
-
-
-    events = dict(concurrency_id="inference", concurrency_limit=1)
     outputs = [code_out_box, diag_box, attn_plot, result]
-    selector.input(select_model, [selector],
-                   [details, layer_dd, head_dd, temp_sl, topk_sl, ncand_sl, maxtok_sl, *outputs],
-                   **events)
-    run_btn.click(run_pipeline,
-                  [selector, prompt_box, auto_chk, temp_sl, topk_sl, ncand_sl,
-                   maxtok_sl, layer_dd, head_dd], outputs, **events)
-    for dropdown in (layer_dd, head_dd):
-        dropdown.input(update_attention_only, [selector, result, layer_dd, head_dd],
-                       [attn_plot], **events)
+    controls = [details, layer_dd, head_dd, temp_sl, topk_sl, ncand_sl, maxtok_sl]
+    changed = selector.input(select_model, selector, controls + outputs, **events)
+    changed.then(clear_views, outputs=viewers).then(SessionTrace, outputs=cache)
+    reset.click(lambda name: [EXAMPLES[0][0], True, *select_model(name), SessionTrace(), *clear_views()],
+                selector, [prompt_box, auto_chk, *controls, *outputs, cache, *viewers], **events)
+    run_btn.click(run_pipeline, [selector, prompt_box, auto_chk, temp_sl, topk_sl, ncand_sl,
+                                 maxtok_sl, layer_dd, head_dd, cache, limit], outputs, **events
+                  ).then(clear_views, outputs=viewers).then(refresh, selector, details)
+    for event in (layer_dd.input, head_dd.input, limit.release):
+        event(update_attention_only, [selector, result, layer_dd, head_dd, cache, limit], attn_plot, **events)
+    limit.change(clear_views, outputs=viewers)
+    local.input(clear_views, outputs=viewers)
+    jump.click(lambda: gr.update(selected="interpret"), outputs=tabs)
+    download.click(None, js="""() => {
+        const img = document.querySelector('#heatmap img');
+        if (img) { const a=document.createElement('a'); a.download='attention.png'; a.href=img.src; a.click(); }
+    }""")
+
 
 if __name__ == "__main__":
     if not torch.cuda.is_available():
         torch.set_num_threads(min(4, torch.get_num_threads()))
-    # Gradio starts at 7860 and selects a free port if another instance is running.
-    demo.launch(server_name="127.0.0.1", **({"theme": theme} if modern else {}))
+    demo.launch(server_name="127.0.0.1", theme=theme, css=css,
+                js="() => document.body.classList.add('dark')")
