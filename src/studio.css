@@ -1,0 +1,51 @@
+body,gradio-app,.gradio-container {
+  --body-background-fill:#080f1d!important; --background-fill-primary:#101b2e!important;
+  --background-fill-secondary:#152238!important; --block-background-fill:#101b2e!important;
+  --block-border-color:#24344d!important; --border-color-primary:#273953!important;
+  --input-background-fill:#0a1323!important; --body-text-color:#e1eaf9!important;
+  --body-text-color-subdued:#a7b9d2!important; --block-label-text-color:#bccde5!important;
+  --block-title-text-color:#deebff!important; --color-accent:#78acff!important;
+  --button-primary-background-fill:#2767e8!important;--button-primary-background-fill-hover:#367afa!important;
+  --button-secondary-background-fill:#17253c!important;--button-secondary-text-color:#d5e3fa!important;
+  --button-secondary-background-fill-hover:#233755!important;--button-secondary-border-color:#30425e!important;
+  --input-text-color:#ebf1fe!important;--block-label-background-fill:#152238!important;
+  --radius-lg:12px;--radius-md:9px;--layout-gap:14px;
+  background:#080f1d!important;color:#e1eaf9!important;font-family:Inter,"Segoe UI",sans-serif!important
+}
+.gradio-container{max-width:1490px!important;padding:22px 3vw!important;margin:auto}
+footer{display:none!important}
+.brand{display:flex;align-items:center;gap:14px;padding:6px 0}
+.brand h1{font-size:28px!important;letter-spacing:-1px;line-height:1.2!important;margin:0!important;font-weight:720!important;color:#f4f7ff}
+.brand span{color:#75abff}.brand p,.quiet{font-size:14px;color:#a2b5d1;margin:3px 0 0}
+.specs{display:grid;grid-template-columns:repeat(8,1fr);gap:9px}
+.specs>div,.compare>div,.compare aside,.panel{border:1px solid #23334c!important;background:#101b2e!important;border-radius:13px!important;padding:16px!important}
+.specs>div{padding:12px 14px!important}
+.specs small{display:block;font-size:12px;color:#9eb1cf;margin-bottom:5px}
+.specs strong{font-size:17px;color:#eef4ff;font-weight:620}.specs>div:last-child strong{color:#7fddce}
+.panel h3,.compare h3{color:#edf4ff;font-weight:620;font-size:17px;margin:0}
+.panel h3 span{color:#8fbaff;font:13px monospace;margin-right:10px}
+.tab-nav{gap:10px!important;border-color:#283954!important}
+.tab-nav button{padding:13px 12px!important;color:#a2b6d5!important;font-weight:550!important}
+.tab-nav button.selected{color:#88b6ff!important;border-color:#568fff!important}
+.tabitem{padding:16px 0!important;border:0!important}
+.cm-editor,.cm-gutters,.cm-scroller{background:#091324!important;color:#deeaff}
+.cm-content{font:14px/1.65 Consolas,monospace!important}
+.samples{gap:6px!important}.samples button{min-width:70px!important;padding:7px!important;font-size:12px!important}
+#run{min-height:45px;font-size:15px}
+.diagnostic,.quiet{padding:12px;background:#0a1425;border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.diagnostic section{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.diagnostic span{border-radius:6px;background:#1a2b45;padding:3px 7px}
+.ok span:nth-child(3){color:#79e4c3;background:#143730}
+.warn,.warn span,.diagnostic div:first-of-type{color:#f2be83}
+.diagnostic div:last-child{color:#a6b6d0}
+.compare{display:grid;grid-template-columns:2fr 1fr;gap:12px}.compare>div{overflow:auto}
+.compare table{width:100%;font-size:13px;text-align:left;border-collapse:collapse}
+.compare td,.compare th{padding:9px;border-bottom:1px solid #24334b}
+.compare th,.compare td:first-child{color:#a5bde4}.compare aside{font-size:13px}
+.compare aside h3{margin-bottom:25px}.compare b{float:right}
+.rail{margin:10px 0 23px;background:#1b2b43;border-radius:6px;overflow:hidden}
+.rail i{display:block;height:10px;background:#619cff}
+@media(max-width:1050px){.specs{grid-template-columns:repeat(4,1fr)}.compare{grid-template-columns:1fr}}
+@media(max-width:650px){.specs{grid-template-columns:repeat(2,1fr);gap:5px}.specs>div{padding:7px 10px!important}
+.specs small{margin:0}.specs strong{font-size:14px}.brand h1{font-size:23px!important}
+.panel{padding:10px!important}.tab-nav button{padding:10px 5px!important;font-size:13px!important}}
