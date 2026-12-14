@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{background:#0c1526;color:#dce7ff;font:14px system-ui;margin:14px}
+header,#heads{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button,select{border:1px solid #344569;border-radius:7px;padding:7px;color:inherit;background:#17253d;cursor:pointer}
+button:hover,select:hover{border-color:#82adff}button[aria-pressed=false]{opacity:.4}
+canvas{max-width:100%;display:block;margin:auto}
+#grid{display:grid;gap:5px;align-items:center;min-width:520px;text-align:center}
+#grid button{padding:2px}#grid button.active{border-color:#87bbff;background:#183761}
+#readout{color:#9bbfff;margin:10px 0;font:13px monospace;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;text-align:right;font:13px monospace}
+td,th{padding:6px;border-bottom:1px solid #223150}th{background:#17253d;position:sticky;top:0}
+</style>
+<header></header><div id="heads"></div><div id="readout"></div><main></main>
+<script>
+"use strict";
+const {tokens,weights,q,k,mode}=DATA_HERE;
+const n=tokens.length,H=weights[0].length,L=weights.length;
+const $=s=>document.querySelector(s), main=$("main"),head=$("header"),info=$("#readout");
+function add(parent,tag,text=""){
+ const e=document.createElement(tag); e.textContent=text; parent.append(e);return e
+}
+function menu(label,values,value,change){
+ const box=add(head,"label",label+" "),sel=add(box,"select");
+ values.forEach((v,i)=>add(sel,"option",v).value=i);
+ sel.value=value;sel.onchange=()=>change(+sel.value);return sel
+}
+const numbers=m=>Array.from({length:m},(_,i)=>i+1);
+let layer=L-1,h=0,i=n-1,j=0,active=new Set(numbers(H).map(x=>x-1));
+const colors=["#6aafff","#38d4b4","#c393ff","#ffbc70","#fb839b","#82d4ed","#ced880","#abaaff"];
+function canvas(parent,w,height){
+ const c=add(parent,"canvas"); c.width=w;c.height=height;return c
+}
+function draw(c,focus=-1,right=false){
+ const ctx=c.getContext("2d"),W=c.width;
+ ctx.clearRect(0,0,W,c.height);ctx.font="13px monospace";
+ tokens.forEach((t,a)=>{
+  const y=a*22+15;
+  ctx.fillStyle=a===focus?"#ffce83":"#dae6ff";
+  ctx.textAlign="right";ctx.fillText(a+"  "+t,164,y,160);
+  ctx.textAlign="left";ctx.fillText(t+"  "+a,W-164,y,160);
+ });
+ for(const b of active){
+  ctx.strokeStyle=colors[b];ctx.lineWidth=focus<0?1:2;
+  weights[layer][b].forEach((row,a)=>row.forEach((p,d)=>{
+   if(!p || (focus>=0 && (right?d:a)!==focus))return;
+   ctx.globalAlpha=Math.sqrt(p);ctx.beginPath();ctx.moveTo(171,10+a*22);
+   ctx.lineTo(W-171,10+d*22);ctx.stroke()
+  }))
+ }
+ ctx.globalAlpha=1;
+}
+function lines(){
+ const c=canvas(main,800,22*n);draw(c);
+ c.onmousemove=e=>{
+  const r=c.getBoundingClientRect(),pos=Math.floor((e.clientY-r.top)*n/r.height);
+  const right=e.clientX>r.left+r.width/2;draw(c,pos,right);
+  info.textContent=(right?"Clé ":"Requête ")+pos+" · "+tokens[pos]
+ };
+ c.onmouseleave=()=>{draw(c);info.textContent="Requêtes à gauche · clés à droite"};
+}
+if(mode==="head"){
+ menu("Couche",numbers(L),layer,x=>{layer=x;draw($("canvas"))});
+ for(let b=0;b<H;b++){
+  const btn=add($("#heads"),"button","T"+(b+1));btn.style.color=colors[b];
+  btn.setAttribute("aria-pressed",true);
+  btn.onclick=()=>{if(active.has(b))active.delete(b);else active.add(b);
+   btn.setAttribute("aria-pressed",active.has(b));draw($("canvas"))}
+ }
+ info.textContent="Requêtes à gauche · clés à droite";lines()
+}else if(mode==="model"){
+ const grid=add(main,"section");grid.id="grid";grid.style.gridTemplateColumns="34px repeat("+H+",1fr)";
+ add(grid,"span");numbers(H).forEach(x=>add(grid,"span","T"+x));
+ weights.forEach((heads,l)=>{
+  add(grid,"span","C"+(l+1));
+  heads.forEach((w,b)=>{
+   const btn=add(grid,"button");btn.title="Couche "+(l+1)+" · Tête "+(b+1);
+   const ctx=canvas(btn,130,82).getContext("2d");ctx.strokeStyle=colors[b];
+   w.forEach((row,a)=>row.forEach((p,d)=>{
+    if(!p)return;ctx.globalAlpha=Math.sqrt(p);ctx.beginPath();ctx.moveTo(4,(a+.5)*82/n);
+    ctx.lineTo(126,(d+.5)*82/n);ctx.stroke()
+   }));
+   btn.onclick=()=>{
+    layer=l;active=new Set([b]);grid.hidden=true;grid.style.display="none";
+    info.textContent=btn.title;lines();back.hidden=false;scrollTo(0,0)
+   }
+  })
+ });
+ const back=add(head,"button","← Toutes les têtes");back.hidden=true;
+ back.onclick=()=>{main.lastChild.remove();grid.style.display="grid";grid.hidden=false;back.hidden=true;info.textContent=""}
+}else{
+ const labels=tokens.map((t,x)=>x+" · "+t);
+ menu("Couche",numbers(L),layer,x=>{layer=x;render()});
+ menu("Tête",numbers(H),h,x=>{h=x;render()});
+ menu("Query",labels,i,x=>{i=x;render()});
+ menu("Key",labels,j,x=>{j=x;render()});
+ function render(){
+  main.replaceChildren();
+  const u=q[layer][h][i],v=k[layer][h][j],terms=u.map((x,d)=>x*v[d]/Math.sqrt(u.length));
+  const score=terms.reduce((a,b)=>a+b,0);
+  info.textContent="Q·K / √"+u.length+" = "+score.toFixed(5)+(j>i?" → masqué (−∞)":"")
+   +"   |   Attention = "+weights[layer][h][i][j].toFixed(6);
+  const table=add(main,"table"),row=add(table,"tr");
+  ["Dim.","Query","Key","QᵈKᵈ / √dₖ","Contribution"].forEach(x=>add(row,"th",x));
+  const max=Math.max(...terms.map(Math.abs),1e-12);
+  terms.forEach((t,d)=>{
+   const r=add(table,"tr"); add(r,"td",d);
+   [u[d],v[d],t].forEach(x=>add(r,"td",x.toFixed(5)));
+   const cell=add(r,"td"),bar=add(cell,"div");cell.style.width="32%";
+   bar.style.cssText="height:8px;background:"+(t<0?"#ffac77":"#66adff")+";margin-left:"+
+    (50+Math.min(0,t/max*50))+"%;width:"+Math.abs(t/max*50)+"%"
+  })
+ }
+ render()
+}
+</script></html>
