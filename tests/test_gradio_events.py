@@ -3,7 +3,7 @@ import asyncio
 
 from gradio.state_holder import SessionState
 
-from app import EXAMPLES, demo, run_pipeline, select_model, selector, update_attention_only
+from app import EXAMPLES, demo, explore, run_pipeline, select_model, selector, update_attention_only
 from src.registry import Agbiaa, BPE, Optimal, REGISTRY
 
 
@@ -12,6 +12,8 @@ def test_gradio_switch():
         state = SessionState(demo)
 
         async def call(fn, *values):
+            if fn in (run_pipeline, update_attention_only):
+                values = (*values, None, 64)
             index = next(i for i, dep in demo.fns.items() if dep.fn is fn)
             response = await demo.process_api(index, list(values), state=state)
             return response["data"]
@@ -35,7 +37,11 @@ def test_gradio_switch():
             result = await call(run_pipeline, cls.name, EXAMPLES[0][0], False,
                                 .6, 10, 2, 30, layer, head)
             assert result[0] and result[2], result[1]
-            assert result[1].startswith(label)
+            assert label in result[1]
+            for index, dep in demo.fns.items():
+                if dep.fn is explore:
+                    response = await demo.process_api(index, [key, None, None, 24, True, None], state=state)
+                    assert 'sandbox="allow-scripts"' in response["data"][0]
             new_plot = await call(update_attention_only, cls.name, None, "Couche 1", "Tête 1")
             assert new_plot[0] and new_plot[0] != result[2]
 
